@@ -1,0 +1,390 @@
+{% extends "base.html" %}
+{% block title %}Campaigns — LeadFlow Demo{% endblock %}
+
+{% block content %}
+
+<div class="row g-4">
+
+  <!-- ── Left: send a campaign ─────────────────────────────────────────── -->
+  <div class="col-lg-5 col-xl-4">
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-dark text-white py-3">
+        <h5 class="mb-0"><i class="bi bi-send-fill me-2"></i>Send Mock Campaign</h5>
+      </div>
+      <div class="card-body">
+        <form method="POST" action="/campaigns/send">
+
+          <div class="mb-3">
+            <label for="campaign_name" class="form-label fw-semibold">Campaign Name</label>
+            <input type="text" class="form-control" id="campaign_name" name="campaign_name"
+                   value="Spring Mortgage Blast" required>
+          </div>
+
+          <div class="mb-3">
+            <label for="subject" class="form-label fw-semibold">Email Subject Line</label>
+            <input type="text" class="form-control" id="subject" name="subject"
+                   value="Great rates available now — act fast!">
+          </div>
+
+          <div class="mb-3">
+            <label for="product_interest" class="form-label fw-semibold">Segment by Product Interest</label>
+            <select class="form-select" id="product_interest" name="product_interest">
+              <option value="">All leads (no filter)</option>
+              {% for p in products %}
+              <option value="{{ p.product_interest }}">{{ p.product_interest | title }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text">Leave blank to target every lead.</div>
+          </div>
+
+          <div class="mb-4 p-3 border rounded bg-light">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="consent_only"
+                     name="consent_only" value="1" checked>
+              <label class="form-check-label" for="consent_only">
+                <strong>Consented leads only</strong>
+                <div class="small text-muted">Only send to <code>marketing_consent = 1</code></div>
+              </label>
+            </div>
+          </div>
+
+          <div class="alert alert-info small py-2 mb-3">
+            <i class="bi bi-info-circle-fill me-1"></i>
+            <strong>Step 1 of 2.</strong> This logs an <code>email_sent</code> event per recipient
+            and stamps each with a unique <code>message_id</code>.
+            Then use <strong>Simulate Responses</strong> below to fire mock delivery/open/click
+            webhooks back in.
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100">
+            <i class="bi bi-send me-2"></i>Execute Campaign (Mock)
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Campaign flow explainer -->
+    <div class="card border-0 shadow-sm bg-light">
+      <div class="card-body small">
+        <h6 class="text-primary"><i class="bi bi-lightbulb-fill me-1"></i>Two-Phase Campaign Flow</h6>
+        <ol class="ps-3 mb-2">
+          <li class="mb-1"><strong>Send</strong> — queries entities, logs <code>email_sent</code> per recipient
+            with a unique <code>message_id</code></li>
+          <li class="mb-1"><strong>Simulate Responses</strong> — JS calls
+            <code>POST /api/webhook/email</code> with staggered delays,
+            logging <code>email_delivered</code>, <code>email_opened</code>,
+            <code>email_clicked</code> events</li>
+          <li>Engagement stats update live as webhooks arrive</li>
+        </ol>
+        <p class="mb-0 text-muted">Real ESP (Mailgun/SendGrid) would call the same webhook URL
+          automatically after sending real emails.</p>
+      </div>
+    </div>
+
+  </div><!-- /left -->
+
+  <!-- ── Right: send log ───────────────────────────────────────────────── -->
+  <div class="col-lg-7 col-xl-8">
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h5 class="mb-0">
+        <i class="bi bi-list-check me-2 text-secondary"></i>Campaign Send Log
+        {% if campaign_logs %}
+          <span class="badge bg-primary rounded-pill ms-1">{{ campaign_logs | length }}</span>
+        {% endif %}
+      </h5>
+      <a href="/api/campaigns/recipients?campaign_name=" class="btn btn-sm btn-outline-secondary" target="_blank">
+        <i class="bi bi-braces me-1"></i>Recipients API
+      </a>
+    </div>
+
+    {% if campaign_logs %}
+
+    <!-- ── Campaign summary table with engagement stats ── -->
+    {% set seen = namespace(campaigns=[]) %}
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+        <small class="text-muted fw-semibold text-uppercase">Campaigns Run</small>
+        <small class="text-muted">Click "Simulate Responses" after sending to fire mock webhooks</small>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="ps-3">Campaign</th>
+              <th class="text-center">Sent</th>
+              <th class="text-center" title="email_delivered webhooks received">
+                <i class="bi bi-check-circle text-success"></i> Delivered
+              </th>
+              <th class="text-center" title="email_opened webhooks received">
+                <i class="bi bi-eye text-info"></i> Opened
+              </th>
+              <th class="text-center" title="email_clicked webhooks received">
+                <i class="bi bi-cursor text-warning"></i> Clicked
+              </th>
+              <th>Last Sent</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for log in campaign_logs %}
+              {% set ed = log.event_data if log.event_data is mapping else {} %}
+              {% set cname = ed.get('campaign_name', 'Unknown') if ed else 'Unknown' %}
+              {% if cname not in seen.campaigns %}
+                {% set _ = seen.campaigns.append(cname) %}
+                {% set count = namespace(n=0) %}
+                {% for l2 in campaign_logs %}
+                  {% set ed2 = l2.event_data if l2.event_data is mapping else {} %}
+                  {% if ed2 and ed2.get('campaign_name') == cname %}{% set count.n = count.n + 1 %}{% endif %}
+                {% endfor %}
+                {% set eng = engagement_stats.get(cname, {}) %}
+                {% set delivered = eng.get('delivered', 0) %}
+                {% set opened    = eng.get('opened', 0) %}
+                {% set clicked   = eng.get('clicked', 0) %}
+                {% set sent_n    = count.n %}
+                <tr>
+                  <td class="ps-3">
+                    <strong>{{ cname }}</strong>
+                    <div class="small text-muted">{{ ed.get('subject', '') if ed else '' }}</div>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge bg-primary rounded-pill">{{ sent_n }}</span>
+                  </td>
+                  <td class="text-center">
+                    {% if delivered %}
+                      <span class="badge bg-success rounded-pill">{{ delivered }}</span>
+                      <div class="small text-muted" style="font-size:.7rem">
+                        {{ (delivered / sent_n * 100) | round | int }}%
+                      </div>
+                    {% else %}
+                      <span class="text-muted small">—</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-center">
+                    {% if opened %}
+                      <span class="badge bg-info text-dark rounded-pill">{{ opened }}</span>
+                      <div class="small text-muted" style="font-size:.7rem">
+                        {{ (opened / sent_n * 100) | round | int }}%
+                      </div>
+                    {% else %}
+                      <span class="text-muted small">—</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-center">
+                    {% if clicked %}
+                      <span class="badge bg-warning text-dark rounded-pill">{{ clicked }}</span>
+                      <div class="small text-muted" style="font-size:.7rem">
+                        {{ (clicked / sent_n * 100) | round | int }}%
+                      </div>
+                    {% else %}
+                      <span class="text-muted small">—</span>
+                    {% endif %}
+                  </td>
+                  <td class="small text-muted">{{ log.timestamp[:16] }}</td>
+                  <td>
+                    <button class="btn btn-sm btn-outline-success"
+                            onclick="simulateResponses('{{ cname | e }}')"
+                            id="sim-{{ loop.index }}"
+                            title="Fire mock delivered/opened/clicked webhooks for this campaign">
+                      <i class="bi bi-lightning-charge-fill me-1"></i>Simulate Responses
+                    </button>
+                  </td>
+                </tr>
+
+                <!-- Progress row (hidden until simulation starts) -->
+                <tr id="progress-{{ loop.index }}" style="display:none">
+                  <td colspan="7" class="px-3 py-2 bg-light">
+                    <div class="d-flex align-items-center gap-3">
+                      <div class="spinner-border spinner-border-sm text-success" role="status"></div>
+                      <div id="progress-text-{{ loop.index }}" class="small text-muted">
+                        Starting simulation…
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+
+              {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── Webhook event log (delivered / opened / clicked) ── -->
+    {% set response_events = [] %}
+    {# We don't have response events in this template var, shown via lead detail pages #}
+
+    <!-- ── Detailed per-recipient send log ── -->
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white py-2">
+        <small class="text-muted fw-semibold text-uppercase">Per-Recipient Send Log</small>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="ps-3">Recipient</th>
+              <th>Name</th>
+              <th>Campaign</th>
+              <th>Message ID</th>
+              <th>Sent At</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for log in campaign_logs %}
+            {% set ed = log.event_data if log.event_data is mapping else {} %}
+            <tr>
+              <td class="ps-3 small"><strong>{{ log.email }}</strong></td>
+              <td class="small">{{ log.name or '—' }}</td>
+              <td class="small">
+                <span class="badge bg-secondary">{{ ed.get('campaign_name', '—') if ed else '—' }}</span>
+              </td>
+              <td class="small text-muted">
+                <code style="font-size:.7rem">{{ (ed.get('message_id', '') if ed else '')[:12] }}…</code>
+              </td>
+              <td class="small text-muted">{{ log.timestamp[:16] }}</td>
+              <td>
+                <a href="/lead/{{ log.entity_id }}" class="btn btn-outline-primary"
+                   style="font-size:.72rem; padding:.15rem .5rem">
+                  <i class="bi bi-eye"></i>
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% else %}
+    <div class="card border-0 shadow-sm">
+      <div class="card-body text-center text-muted py-5">
+        <i class="bi bi-envelope-slash fs-1 d-block mb-3 text-secondary"></i>
+        <p class="mb-3">No campaigns have been run yet.</p>
+        <p class="small">Use the form on the left to execute a mock campaign, then use
+          <strong>Simulate Responses</strong> to see delivery/open/click webhooks arrive.</p>
+      </div>
+    </div>
+    {% endif %}
+
+  </div><!-- /right -->
+</div><!-- /row -->
+
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+/**
+ * simulateResponses(campaignName)
+ *
+ * 1. Fetches the recipient list from /api/campaigns/recipients
+ * 2. Schedules staggered fetch() calls to POST /api/webhook/email
+ *    - delivered: every recipient (100%), delay ≈ 0–2 s
+ *    - opened:    ~65% of recipients,  delay ≈ 5–20 s
+ *    - clicked:   ~30% of recipients,  delay ≈ 20–45 s
+ * 3. Shows a live progress counter
+ * 4. Reloads the page when all events have been dispatched
+ */
+async function simulateResponses(campaignName) {
+  // Find the button/progress row for this campaign (by matching data attribute)
+  const allBtns = document.querySelectorAll('[id^="sim-"]');
+  let btn = null, progressRow = null, progressText = null;
+  allBtns.forEach((b, i) => {
+    if (b.getAttribute('onclick') === `simulateResponses('${campaignName}')`) {
+      btn = b;
+      const idx = b.id.split('-')[1];
+      progressRow  = document.getElementById('progress-' + idx);
+      progressText = document.getElementById('progress-text-' + idx);
+    }
+  });
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Running…';
+  }
+  if (progressRow) progressRow.style.display = '';
+
+  // 1. Get recipients
+  let recipients = [];
+  try {
+    const resp = await fetch('/api/campaigns/recipients?campaign_name=' + encodeURIComponent(campaignName));
+    recipients = await resp.json();
+  } catch (e) {
+    if (progressText) progressText.textContent = 'Error fetching recipients: ' + e;
+    return;
+  }
+
+  if (!recipients.length) {
+    if (progressText) progressText.textContent = 'No recipients found for this campaign.';
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>Simulate Responses'; }
+    return;
+  }
+
+  // 2. Build event schedule using seeded-ish randomness for reproducibility
+  const schedule = [];   // { delay_ms, event, email, message_id, campaign_name }
+  const BASE_DELIVERED  =  500;   // first delivered arrives after 0.5 s
+  const BASE_OPENED     = 6000;   // opens start arriving after 6 s
+  const BASE_CLICKED    = 22000;  // clicks start after 22 s
+  const SPREAD          = 1200;   // random spread between recipients (ms)
+
+  recipients.forEach((r, i) => {
+    const jitter = i * SPREAD + Math.floor(Math.random() * 400);
+
+    // delivered: 100%
+    schedule.push({ delay_ms: BASE_DELIVERED + jitter, event: 'delivered', ...r, campaign_name: campaignName });
+
+    // opened: ~65%
+    if (Math.random() < 0.65) {
+      schedule.push({ delay_ms: BASE_OPENED + jitter + Math.floor(Math.random() * 3000),
+                      event: 'opened', ...r, campaign_name: campaignName });
+
+      // clicked: ~30% of sends (roughly half of openers)
+      if (Math.random() < 0.46) {
+        schedule.push({ delay_ms: BASE_CLICKED + jitter + Math.floor(Math.random() * 6000),
+                        event: 'clicked', ...r, campaign_name: campaignName,
+                        url: 'https://example.com/landing?utm_source=email' });
+      }
+    }
+  });
+
+  const total = schedule.length;
+  let done = 0;
+  let maxDelay = 0;
+
+  // 3. Fire each event after its delay
+  schedule.forEach(ev => {
+    if (ev.delay_ms > maxDelay) maxDelay = ev.delay_ms;
+    setTimeout(async () => {
+      try {
+        await fetch('/api/webhook/email', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({
+            event:         ev.event,
+            email:         ev.email,
+            campaign_name: ev.campaign_name,
+            message_id:    ev.message_id,
+            url:           ev.url || '',
+          }),
+        });
+      } catch (_) { /* silently skip failed requests */ }
+      done++;
+      if (progressText) {
+        const evLabel = { delivered: '✅ delivered', opened: '👁 opened', clicked: '🖱 clicked' };
+        progressText.textContent =
+          `[${done}/${total}] Fired ${evLabel[ev.event] || ev.event} → ${ev.email}`;
+      }
+    }, ev.delay_ms);
+  });
+
+  // 4. Reload after all events + buffer
+  setTimeout(() => {
+    if (progressText) progressText.textContent = 'All events dispatched — reloading…';
+    location.reload();
+  }, maxDelay + 1500);
+}
+</script>
+{% endblock %}

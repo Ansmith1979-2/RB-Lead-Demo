@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+{% block title %}Demo Form — LeadFlow Demo{% endblock %}
+
+{% block content %}
+
+<div class="row g-4">
+
+  <!-- ── Left: quick-scenario buttons ─────────────────────────────────── -->
+  <div class="col-lg-4 col-xl-3">
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-dark text-white py-3">
+        <h6 class="mb-0"><i class="bi bi-play-circle-fill me-2"></i>Quick Scenarios</h6>
+      </div>
+      <div class="card-body d-grid gap-2">
+
+        <button class="btn btn-outline-success text-start" onclick="loadScenario('new_lead')">
+          <i class="bi bi-person-plus-fill me-2 text-success"></i>
+          <strong>1. New Lead</strong>
+          <div class="small text-muted mt-1">Creates test@example.com — first submission</div>
+        </button>
+
+        <button class="btn btn-outline-warning text-start" onclick="loadScenario('update_lead')">
+          <i class="bi bi-pencil-square me-2 text-warning"></i>
+          <strong>2. Same Email, New Data</strong>
+          <div class="small text-muted mt-1">Same email → entity matched &amp; updated, no duplicate</div>
+        </button>
+
+        <button class="btn btn-outline-info text-start" onclick="loadScenario('no_consent')">
+          <i class="bi bi-shield-x me-2 text-info"></i>
+          <strong>3. No Consent Lead</strong>
+          <div class="small text-muted mt-1">Different email, marketing consent withheld</div>
+        </button>
+
+        <button class="btn btn-outline-secondary text-start" onclick="loadScenario('organic')">
+          <i class="bi bi-search me-2 text-secondary"></i>
+          <strong>4. Organic / SEO Lead</strong>
+          <div class="small text-muted mt-1">No UTM params — simulates direct / organic traffic</div>
+        </button>
+
+        <hr class="my-1">
+        <div class="small text-muted fw-semibold px-1">Secondary Match (2 steps)</div>
+
+        <button class="btn btn-outline-primary text-start" onclick="loadScenario('secondary_setup')">
+          <i class="bi bi-person-badge me-2 text-primary"></i>
+          <strong>5. Setup: Create John Smith</strong>
+          <div class="small text-muted mt-1">
+            Submits <code>john.smith@home.example.com</code> — creates the initial entity
+          </div>
+        </button>
+
+        <button class="btn btn-outline-danger text-start" onclick="loadScenario('secondary_match')">
+          <i class="bi bi-diagram-3-fill me-2 text-danger"></i>
+          <strong>6. Same Name + Postcode, Different Email</strong>
+          <div class="small text-muted mt-1">
+            Submits <code>john.smith@work.example.com</code> — secondary match fires,
+            no duplicate created
+          </div>
+        </button>
+
+      </div>
+    </div>
+
+    <!-- Entity matching explainer -->
+    <div class="card border-0 shadow-sm bg-light">
+      <div class="card-body small">
+        <h6 class="text-primary"><i class="bi bi-lightbulb-fill me-1"></i>Entity Matching Logic</h6>
+        <p class="mb-2 fw-semibold">Primary — Exact Email</p>
+        <ol class="ps-3 mb-3">
+          <li class="mb-1">Look up email in <code>entities</code></li>
+          <li class="mb-1">Match → update &amp; log <code>lead_updated</code></li>
+        </ol>
+        <p class="mb-2 fw-semibold text-danger">Secondary — Name + Postcode</p>
+        <ol class="ps-3 mb-2">
+          <li class="mb-1">Only runs if email didn't match</li>
+          <li class="mb-1">Extracts <em>first</em> and <em>last</em> token from name field</li>
+          <li class="mb-1">Case-insensitive match on <code>(first, last, postcode)</code></li>
+          <li class="mb-1">Match → update &amp; log <code>matched_by: name_postcode</code></li>
+          <li>No match → insert new entity</li>
+        </ol>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Right: the form ───────────────────────────────────────────────── -->
+  <div class="col-lg-8 col-xl-9">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">
+          <i class="bi bi-file-earmark-text me-2 text-primary"></i>
+          Simulated Lead Capture Form
+        </h5>
+        <span class="badge bg-light text-dark border">Sends to <code>POST /webhook/lead</code></span>
+      </div>
+
+      <div class="card-body">
+        <form method="POST" action="/webhook/lead" id="leadForm">
+
+          <!-- Contact details -->
+          <h6 class="text-muted mb-3 mt-1">
+            <i class="bi bi-person me-1"></i>Contact Details
+          </h6>
+          <div class="row g-3 mb-4">
+            <div class="col-md-6">
+              <label for="email" class="form-label fw-semibold">
+                Email Address <span class="text-danger">*</span>
+              </label>
+              <input type="email" class="form-control" id="email" name="email"
+                     placeholder="name@example.com" required>
+              <div class="form-text">Used as the unique entity key for matching.</div>
+            </div>
+            <div class="col-md-6">
+              <label for="name" class="form-label fw-semibold">Full Name</label>
+              <input type="text" class="form-control" id="name" name="name"
+                     placeholder="Jane Smith">
+            </div>
+            <div class="col-md-6">
+              <label for="postcode" class="form-label fw-semibold">Postcode</label>
+              <input type="text" class="form-control" id="postcode" name="postcode"
+                     placeholder="SW1A 1AA">
+            </div>
+            <div class="col-md-6">
+              <label for="product_interest" class="form-label fw-semibold">Product Interest</label>
+              <select class="form-select" id="product_interest" name="product_interest">
+                <option value="">— Select —</option>
+                <option value="mortgage">Mortgage</option>
+                <option value="remortgage">Remortgage</option>
+                <option value="insurance">Insurance</option>
+                <option value="savings">Savings</option>
+                <option value="loans">Personal Loans</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Consent -->
+          <div class="mb-4 p-3 border rounded bg-light">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="marketing_consent"
+                     name="marketing_consent" value="1">
+              <label class="form-check-label" for="marketing_consent">
+                <strong>I consent to receive marketing communications</strong>
+                <div class="small text-muted">
+                  Submitting this form records a timestamped consent entry in the audit trail.
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- UTM parameters (collapsible) -->
+          <div class="mb-4">
+            <button class="btn btn-sm btn-outline-secondary" type="button"
+                    data-bs-toggle="collapse" data-bs-target="#utmSection">
+              <i class="bi bi-chevron-down me-1"></i>UTM / Tracking Parameters
+            </button>
+            <div class="small text-muted ms-2 d-inline">
+              (In production these would be in the URL query string)
+            </div>
+
+            <div class="collapse show mt-3" id="utmSection">
+              <div class="row g-3">
+                <div class="col-md-4">
+                  <label for="utm_source" class="form-label small fw-semibold">utm_source</label>
+                  <input type="text" class="form-control form-control-sm" id="utm_source"
+                         name="utm_source" placeholder="google">
+                </div>
+                <div class="col-md-4">
+                  <label for="utm_medium" class="form-label small fw-semibold">utm_medium</label>
+                  <input type="text" class="form-control form-control-sm" id="utm_medium"
+                         name="utm_medium" placeholder="cpc">
+                </div>
+                <div class="col-md-4">
+                  <label for="utm_campaign" class="form-label small fw-semibold">utm_campaign</label>
+                  <input type="text" class="form-control form-control-sm" id="utm_campaign"
+                         name="utm_campaign" placeholder="summer-2024">
+                </div>
+              </div>
+              <p class="small text-muted mt-2 mb-0">
+                <i class="bi bi-info-circle me-1"></i>
+                First-touch UTM values are saved permanently on the entity.
+                Subsequent submissions update the entity but do <em>not</em> overwrite these.
+              </p>
+            </div>
+          </div>
+
+          <!-- Submit -->
+          <div class="d-flex gap-2 align-items-center">
+            <button type="submit" class="btn btn-primary px-4">
+              <i class="bi bi-send-fill me-2"></i>Submit Lead
+            </button>
+            <button type="button" class="btn btn-outline-secondary" onclick="clearForm()">
+              <i class="bi bi-x-circle me-1"></i>Clear
+            </button>
+            <span class="text-muted small ms-2">
+              Submits to <code>POST /webhook/lead</code>
+            </span>
+          </div>
+
+        </form>
+      </div><!-- /card-body -->
+    </div>
+
+    <!-- API tip -->
+    <div class="card border-0 shadow-sm mt-3 bg-light">
+      <div class="card-body small py-2">
+        <strong><i class="bi bi-terminal me-1"></i>API equivalent</strong> — you can also POST JSON:
+        <pre class="event-data mt-2 mb-0">curl -X POST http://localhost:5000/webhook/lead \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@example.com","name":"Jane Smith","product_interest":"mortgage","marketing_consent":"1","utm_source":"curl"}'</pre>
+      </div>
+    </div>
+
+  </div><!-- /col -->
+</div><!-- /row -->
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const scenarios = {
+  new_lead: {
+    email:              'test@example.com',
+    name:               'Jane Smith',
+    postcode:           'SW1A 1AA',
+    product_interest:   'mortgage',
+    marketing_consent:  true,
+    utm_source:         'google',
+    utm_medium:         'cpc',
+    utm_campaign:       'mortgage-q1-2024'
+  },
+  update_lead: {
+    // Same email as new_lead → entity match!
+    email:              'test@example.com',
+    name:               'Jane Smith-Jones',    // name changed
+    postcode:           'EC1A 1BB',            // postcode changed
+    product_interest:   'remortgage',          // interest changed
+    marketing_consent:  true,
+    utm_source:         'facebook',
+    utm_medium:         'social',
+    utm_campaign:       'remortgage-spring'
+  },
+  no_consent: {
+    email:              'noconsent@example.com',
+    name:               'Bob Jones',
+    postcode:           'M1 1AA',
+    product_interest:   'insurance',
+    marketing_consent:  false,
+    utm_source:         'organic',
+    utm_medium:         'seo',
+    utm_campaign:       ''
+  },
+  organic: {
+    email:              'organic@example.com',
+    name:               'Sarah Green',
+    postcode:           'LS1 1AA',
+    product_interest:   'savings',
+    marketing_consent:  true,
+    utm_source:         '',
+    utm_medium:         '',
+    utm_campaign:       ''
+  },
+  // ── Secondary match scenario (2 steps) ──────────────────────────────
+  secondary_setup: {
+    // Step 1: create the initial entity with personal email
+    email:              'john.smith@home.example.com',
+    name:               'John Smith',
+    postcode:           'SW1A 1AA',
+    product_interest:   'mortgage',
+    marketing_consent:  true,
+    utm_source:         'leaflet',
+    utm_medium:         'offline',
+    utm_campaign:       'door-drop-jan'
+  },
+  secondary_match: {
+    // Step 2: same person, different email address
+    // Backend: email lookup FAILS → name+postcode lookup SUCCEEDS → update, not duplicate
+    email:              'john.smith@work.example.com',
+    name:               'John Smith',      // identical first + last name
+    postcode:           'SW1A 1AA',        // identical postcode (case-insensitive)
+    product_interest:   'remortgage',      // updated interest
+    marketing_consent:  true,
+    utm_source:         'google',
+    utm_medium:         'cpc',
+    utm_campaign:       'remortgage-brand'
+  }
+};
+
+function loadScenario(key) {
+  const s = scenarios[key];
+  if (!s) return;
+  document.getElementById('email').value            = s.email;
+  document.getElementById('name').value             = s.name;
+  document.getElementById('postcode').value         = s.postcode;
+  document.getElementById('product_interest').value = s.product_interest;
+  document.getElementById('marketing_consent').checked = s.marketing_consent;
+  document.getElementById('utm_source').value       = s.utm_source;
+  document.getElementById('utm_medium').value       = s.utm_medium;
+  document.getElementById('utm_campaign').value     = s.utm_campaign;
+
+  // Highlight the form briefly
+  document.getElementById('leadForm').classList.add('border', 'border-primary', 'rounded');
+  setTimeout(() => {
+    document.getElementById('leadForm').classList.remove('border', 'border-primary', 'rounded');
+  }, 800);
+}
+
+function clearForm() {
+  document.getElementById('leadForm').reset();
+}
+</script>
+{% endblock %}

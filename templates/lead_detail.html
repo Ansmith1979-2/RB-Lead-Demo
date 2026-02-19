@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block title %}{{ entity.name or entity.email }} — LeadFlow Demo{% endblock %}
+
+{% block content %}
+
+<!-- ── Page header ───────────────────────────────────────────────────── -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <a href="/" class="text-decoration-none text-muted small">
+      <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+    </a>
+    <h4 class="mb-0 mt-1">
+      <i class="bi bi-person-circle me-2 text-primary"></i>
+      {{ entity.name or entity.email }}
+    </h4>
+    <small class="text-muted">Entity ID #{{ entity.id }}</small>
+  </div>
+  <div>
+    {% if entity.marketing_consent %}
+      <span class="badge bg-success fs-6"><i class="bi bi-check-circle me-1"></i>Consented</span>
+    {% else %}
+      <span class="badge bg-secondary fs-6"><i class="bi bi-x-circle me-1"></i>No Consent</span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-4">
+
+  <!-- ── Left sidebar: entity details ─────────────────────────────────── -->
+  <div class="col-lg-4">
+
+    <!-- Core details -->
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white py-3">
+        <h6 class="mb-0"><i class="bi bi-person-lines-fill me-2 text-primary"></i>Lead Details</h6>
+      </div>
+      <div class="card-body">
+        <dl class="row mb-0 small">
+          <dt class="col-5 text-muted">Email</dt>
+          <dd class="col-7 fw-semibold text-break">{{ entity.email }}</dd>
+
+          <dt class="col-5 text-muted">Name</dt>
+          <dd class="col-7">{{ entity.name or '—' }}</dd>
+
+          <dt class="col-5 text-muted">Postcode</dt>
+          <dd class="col-7">{{ entity.postcode or '—' }}</dd>
+
+          <dt class="col-5 text-muted">Interest</dt>
+          <dd class="col-7">
+            {% if entity.product_interest %}
+              <span class="badge bg-secondary">{{ entity.product_interest }}</span>
+            {% else %}—{% endif %}
+          </dd>
+
+          <dt class="col-5 text-muted">Consent</dt>
+          <dd class="col-7">
+            {% if entity.marketing_consent %}
+              <span class="text-success fw-semibold"><i class="bi bi-check-lg"></i> Granted</span>
+            {% else %}
+              <span class="text-secondary">Not given</span>
+            {% endif %}
+          </dd>
+
+          <dt class="col-5 text-muted">Created</dt>
+          <dd class="col-7">{{ entity.created_at[:16] }}</dd>
+
+          <dt class="col-5 text-muted">Updated</dt>
+          <dd class="col-7">{{ entity.updated_at[:16] }}</dd>
+        </dl>
+      </div>
+    </div>
+
+    <!-- First-touch attribution -->
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white py-3">
+        <h6 class="mb-0"><i class="bi bi-geo-alt-fill me-2 text-warning"></i>First-Touch Attribution</h6>
+      </div>
+      <div class="card-body">
+        <dl class="row mb-0 small">
+          <dt class="col-5 text-muted">utm_source</dt>
+          <dd class="col-7"><code>{{ entity.first_utm_source or '—' }}</code></dd>
+
+          <dt class="col-5 text-muted">utm_medium</dt>
+          <dd class="col-7"><code>{{ entity.first_utm_medium or '—' }}</code></dd>
+
+          <dt class="col-5 text-muted">utm_campaign</dt>
+          <dd class="col-7"><code>{{ entity.first_utm_campaign or '—' }}</code></dd>
+        </dl>
+        <p class="text-muted small mb-0 mt-2">
+          <i class="bi bi-info-circle me-1"></i>
+          Captured on first form submission. Subsequent submissions update the entity
+          but do <em>not</em> overwrite first-touch UTM data.
+        </p>
+      </div>
+    </div>
+
+    <!-- Consent audit trail -->
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white py-3">
+        <h6 class="mb-0"><i class="bi bi-shield-check me-2 text-success"></i>Consent Audit Trail</h6>
+      </div>
+      {% if consents %}
+      <ul class="list-group list-group-flush">
+        {% for c in consents %}
+        <li class="list-group-item px-3 py-2">
+          <div class="d-flex justify-content-between align-items-start">
+            {% if c.consent_given %}
+              <span class="badge bg-success">Granted</span>
+            {% else %}
+              <span class="badge bg-danger">Withdrawn</span>
+            {% endif %}
+            <small class="text-muted">{{ c.timestamp[:16] }}</small>
+          </div>
+          {% if c.source_url %}
+          <div class="text-muted small mt-1 text-truncate" title="{{ c.source_url }}">
+            <i class="bi bi-link-45deg me-1"></i>{{ c.source_url }}
+          </div>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="card-body text-center text-muted small py-3">
+        <i class="bi bi-shield-slash d-block mb-1 fs-4"></i>
+        No consent records recorded.
+      </div>
+      {% endif %}
+    </div>
+
+  </div><!-- /sidebar -->
+
+  <!-- ── Right: activity timeline ──────────────────────────────────────── -->
+  <div class="col-lg-8">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h5 class="mb-0">
+        <i class="bi bi-clock-history me-2 text-secondary"></i>
+        Activity Timeline
+        <span class="badge bg-primary rounded-pill ms-1">{{ activities | length }}</span>
+      </h5>
+      <a href="/api/activity/{{ entity.id }}" class="btn btn-sm btn-outline-secondary" target="_blank">
+        <i class="bi bi-braces me-1"></i>Raw JSON
+      </a>
+    </div>
+
+    {% if activities %}
+      {% for event in activities %}
+      <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <div class="d-flex align-items-center gap-2">
+              <span class="badge
+                {% if 'created' in event.event_type %}ev-created
+                {% elif 'updated' in event.event_type %}ev-updated
+                {% elif 'email' in event.event_type %}ev-email
+                {% else %}ev-other{% endif %}
+                " style="font-size:.8rem; padding:.35em .7em">
+                <i class="bi
+                  {% if 'created' in event.event_type %}bi-plus-circle
+                  {% elif 'updated' in event.event_type %}bi-pencil-square
+                  {% elif 'email' in event.event_type %}bi-envelope-check
+                  {% else %}bi-lightning-charge{% endif %}
+                  me-1"></i>
+                {{ event.event_type.replace('_', ' ').title() }}
+              </span>
+              <span class="text-muted small">Event #{{ event.id }}</span>
+            </div>
+            <span class="text-muted small">{{ event.timestamp[:19].replace('T', ' ') }}</span>
+          </div>
+
+          {% if event.event_data_pretty %}
+          <pre class="event-data mb-0">{{ event.event_data_pretty }}</pre>
+          {% else %}
+          <p class="text-muted small mb-0 fst-italic">No additional data recorded.</p>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+
+    {% else %}
+    <div class="card border-0 shadow-sm">
+      <div class="card-body text-center text-muted py-5">
+        <i class="bi bi-clock-history fs-1 d-block mb-2"></i>
+        No activity recorded for this lead yet.
+      </div>
+    </div>
+    {% endif %}
+
+  </div><!-- /timeline -->
+
+</div><!-- /row -->
+{% endblock %}

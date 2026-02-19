@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}LeadFlow Demo{% endblock %}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    body { background: #f5f6fa; font-size: 0.92rem; }
+
+    /* Navbar */
+    .navbar { box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+    .navbar-brand { font-weight: 800; letter-spacing: -.5px; font-size: 1.15rem; }
+
+    /* Cards */
+    .card { border-radius: 10px; }
+    .card-header { border-radius: 10px 10px 0 0 !important; }
+
+    /* Stat cards */
+    .stat-icon { font-size: 2rem; opacity: .85; }
+    .stat-num  { font-size: 2rem; font-weight: 700; line-height: 1; }
+
+    /* Badge helpers */
+    .ev-created  { background: #198754 !important; }
+    .ev-updated  { background: #fd7e14 !important; }
+    .ev-email    { background: #0dcaf0 !important; color: #000 !important; }
+    .ev-other    { background: #6c757d !important; }
+
+    /* Activity timeline (sidebar) */
+    .timeline { border-left: 2px solid #dee2e6; padding-left: 1rem; }
+    .tl-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #0d6efd; display: inline-block;
+      margin-left: -1.42rem; margin-right: .5rem;
+      vertical-align: middle;
+    }
+
+    /* Event data pre-block */
+    .event-data {
+      font-family: 'Courier New', monospace;
+      font-size: .78rem;
+      background: #f8f9fa;
+      border: 1px solid #dee2e6;
+      border-radius: 6px;
+      padding: .6rem .8rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 260px;
+      overflow-y: auto;
+      margin-top: .4rem;
+    }
+
+    /* Lead table row hover */
+    .lead-row { cursor: pointer; }
+    .lead-row:hover td { background: #e9f0ff; }
+
+    /* Consent pill */
+    .consent-yes { background: #d1e7dd; color: #0a3622; border-radius: 20px; padding: 2px 10px; }
+    .consent-no  { background: #e9ecef; color: #495057; border-radius: 20px; padding: 2px 10px; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+  <div class="container-xl">
+    <a class="navbar-brand" href="/">
+      <i class="bi bi-funnel-fill text-primary me-1"></i>LeadFlow
+      <span class="badge bg-primary ms-1" style="font-size:.6rem;vertical-align:middle">DEMO</span>
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="nav">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}" href="/">
+            <i class="bi bi-speedometer2 me-1"></i>Dashboard
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'demo_form' %}active{% endif %}" href="/demo">
+            <i class="bi bi-file-earmark-text me-1"></i>Demo Form
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'campaigns' %}active{% endif %}" href="/campaigns">
+            <i class="bi bi-envelope-paper me-1"></i>Campaigns
+          </a>
+        </li>
+        <li class="nav-item ms-2">
+          <a class="nav-link text-secondary" href="/api/leads" target="_blank">
+            <i class="bi bi-braces me-1"></i>JSON API
+          </a>
+        </li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<div class="container-xl pb-5">
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }} alert-dismissible fade show shadow-sm">
+          <i class="bi bi-{{ 'x-circle' if category == 'error' else 'check-circle' }}-fill me-2"></i>
+          {{ message }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
