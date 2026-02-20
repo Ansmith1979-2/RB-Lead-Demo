@@ -2,9 +2,16 @@ import sqlite3
 import json
 import os
 import uuid
+import threading
 from datetime import datetime
+
+import boto3
+from botocore.exceptions import BotoCoreError, ClientError
+from dotenv import load_dotenv
 from flask import (Flask, request, jsonify, render_template,
                    redirect, url_for, g, flash)
+
+load_dotenv()   # load .env before anything reads os.environ
 
 app = Flask(__name__)
 app.secret_key = 'leadflow-demo-secret-2024'
@@ -66,13 +73,39 @@ def init_db():
             );
         ''')
         db.commit()
+
+        # Migration: add s3_path to activity_log for existing databases
+        try:
+            db.execute('ALTER TABLE activity_log ADD COLUMN s3_path TEXT')
+            db.commit()
+        except sqlite3.OperationalError:
+            pass  # Column already exists — safe to ignore
 def log_activity(db, entity_id, event_type, event_data=None):
+    now     = datetime.utcnow().isoformat(timespec='seconds')
+    s3_path = None
+
+    if _s3_configured():
+        ts_safe = now.replace(':', '-')
+        s3_path = f'events/{now[:10]}/{entity_id}_{event_type}_{ts_safe}.json'
+
     db.execute(
-        'INSERT INTO activity_log (entity_id, event_type, event_data, timestamp) VALUES (?, ?, ?, ?)',
+        'INSERT INTO activity_log '
+        '(entity_id, event_type, event_data, s3_path, timestamp) '
+        'VALUES (?, ?, ?, ?, ?)',
         (entity_id, event_type,
          json.dumps(event_data) if event_data else None,
-         datetime.utcnow().isoformat(timespec='seconds'))
+         s3_path,
+         now)
     )
+
+    if s3_path:
+        _write_to_s3_async(s3_path, {
+            'entity_id':  entity_id,
+            'event_type': event_type,
+            'timestamp':  now,
+            's3_key':     s3_path,
+            'event_data': event_data or {},
+        })
 
 def log_consent(db, entity_id, consent_given, source_url=None):
     db.execute(
@@ -116,6 +149,46 @@ def split_name(full_name):
     if len(parts) < 2:
         return '', ''
     return parts[0].lower(), parts[-1].lower()
+
+
+# ---------------------------------------------------------------------------
+# S3 helpers
+# ---------------------------------------------------------------------------
+
+def _s3_configured():
+    """Return True only when real (non-placeholder) AWS credentials are loaded."""
+    key = os.environ.get('AWS_ACCESS_KEY_ID', '')
+    return bool(key and key != 'your_access_key_here')
+
+
+def _s3_client():
+    return boto3.client(
+        's3',
+        aws_access_key_id     = os.environ.get('AWS_ACCESS_KEY_ID'),
+        aws_secret_access_key = os.environ.get('AWS_SECRET_ACCESS_KEY'),
+        region_name           = os.environ.get('AWS_REGION', 'eu-west-2'),
+    )
+
+
+def _write_to_s3_async(s3_key, payload):
+    """
+    Upload *payload* (dict) to S3 at *s3_key* in a daemon thread.
+    Failures are logged but never propagate to the caller.
+    """
+    def _upload():
+        try:
+            _s3_client().put_object(
+                Bucket      = os.environ.get('S3_BUCKET_NAME', 'rb_lead_demo'),
+                Key         = s3_key,
+                Body        = json.dumps(payload, indent=2).encode('utf-8'),
+                ContentType = 'application/json',
+            )
+            app.logger.info('S3 write OK: s3://%s/%s',
+                            os.environ.get('S3_BUCKET_NAME'), s3_key)
+        except (BotoCoreError, ClientError, Exception) as exc:
+            app.logger.error('S3 write FAILED for %s: %s', s3_key, exc)
+
+    threading.Thread(target=_upload, daemon=True).start()
 
 
 # ---------------------------------------------------------------------------
@@ -599,6 +672,38 @@ def api_campaign_recipients():
                 })
 
     return jsonify(result)
+
+
+# ---------------------------------------------------------------------------
+# S3 event viewer endpoint
+# ---------------------------------------------------------------------------
+
+@app.route('/api/s3/event')
+def api_s3_event():
+    """
+    Proxy-fetch a single event payload from S3 and return it as JSON.
+    Query param: ?key=events/YYYY-MM-DD/...json
+    """
+    key = request.args.get('key', '').strip()
+
+    if not key or not key.startswith('events/'):
+        return jsonify({'error': 'invalid or missing key — must start with events/'}), 400
+
+    if not _s3_configured():
+        return jsonify({'error': 'S3 is not configured — add credentials to .env'}), 503
+
+    try:
+        obj     = _s3_client().get_object(
+            Bucket = os.environ.get('S3_BUCKET_NAME', 'rb_lead_demo'),
+            Key    = key,
+        )
+        content = obj['Body'].read().decode('utf-8')
+        return app.response_class(content, mimetype='application/json')
+    except ClientError as exc:
+        code = exc.response['Error']['Code']
+        return jsonify({'error': f'S3 error ({code})', 'key': key}), 404 if code == 'NoSuchKey' else 500
+    except Exception as exc:
+        return jsonify({'error': str(exc), 'key': key}), 500
 
 
 # ---------------------------------------------------------------------------

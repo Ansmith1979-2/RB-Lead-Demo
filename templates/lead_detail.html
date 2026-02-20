@@ -164,7 +164,16 @@
               </span>
               <span class="text-muted small">Event #{{ event.id }}</span>
             </div>
-            <span class="text-muted small">{{ event.timestamp[:19].replace('T', ' ') }}</span>
+            <div class="d-flex align-items-center gap-2">
+              {% if event.s3_path %}
+              <button class="btn btn-outline-secondary"
+                      style="font-size:.72rem; padding:.15rem .6rem"
+                      onclick="viewS3('{{ event.s3_path | e }}')">
+                <i class="bi bi-cloud me-1"></i>View Raw JSON
+              </button>
+              {% endif %}
+              <span class="text-muted small">{{ event.timestamp[:19].replace('T', ' ') }}</span>
+            </div>
           </div>
 
           {% if event.event_data_pretty %}
@@ -188,4 +197,57 @@
   </div><!-- /timeline -->
 
 </div><!-- /row -->
+
+<!-- ── S3 payload viewer modal ───────────────────────────────────────────── -->
+<div class="modal fade" id="s3Modal" tabindex="-1" aria-labelledby="s3ModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title mb-0" id="s3ModalLabel">
+          <i class="bi bi-cloud me-2 text-primary"></i>S3 Event Payload
+        </h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-0">
+        <pre id="s3Content" class="event-data m-3 mb-0" style="max-height:65vh">Loading…</pre>
+      </div>
+      <div class="modal-footer py-2">
+        <small id="s3KeyLabel" class="text-muted me-auto text-truncate" style="max-width:60%"></small>
+        <a id="s3RawLink" href="#" target="_blank" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-box-arrow-up-right me-1"></i>Open raw
+        </a>
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function viewS3(key) {
+  const modal    = new bootstrap.Modal(document.getElementById('s3Modal'));
+  const content  = document.getElementById('s3Content');
+  const keyLabel = document.getElementById('s3KeyLabel');
+  const rawLink  = document.getElementById('s3RawLink');
+
+  content.textContent  = 'Loading…';
+  keyLabel.textContent = key;
+  rawLink.href         = '/api/s3/event?key=' + encodeURIComponent(key);
+  modal.show();
+
+  try {
+    const resp = await fetch('/api/s3/event?key=' + encodeURIComponent(key));
+    const text = await resp.text();
+    if (resp.ok) {
+      content.textContent = JSON.stringify(JSON.parse(text), null, 2);
+    } else {
+      content.textContent = '⚠ ' + text;
+    }
+  } catch (err) {
+    content.textContent = '⚠ Fetch error: ' + err;
+  }
+}
+</script>
 {% endblock %}
